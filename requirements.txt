@@ -7,3 +7,4 @@ geopandas
 matplotlib
 ipykernel
 branca
+flask
