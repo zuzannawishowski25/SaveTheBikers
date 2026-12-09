@@ -6,4 +6,5 @@ pandas
 geopandas
 matplotlib
 ipykernel
-brancaflask
+branca
+flask
