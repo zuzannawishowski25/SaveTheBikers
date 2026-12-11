@@ -8,6 +8,9 @@ routes computed on the same graph as bike_routing.ipynb:
   - Bike-lane preferred: streets without a bike lane cost 1.5x their length
   - Safest:              length * (1 + lambda * risk), risk from cache/edge_risk.csv (risk_model.ipynb)
 
+For rides between 7 PM and 6 AM the Safest route uses the night risk score (risk_night, built from
+night-time crashes only) and lambda is multiplied by NIGHT_LAMBDA_BOOST.
+
 Run (from the repo folder, after both notebooks have been run once):
     pip install -r requirements.txt
     python app.py
@@ -35,6 +38,8 @@ MAX_LAMBDA = 10.0
 HIGH_RISK = 0.7             # a segment with risk above this counts as "high risk" in the stats
 MAX_SNAP_M = 300            # reject points farther than this from the street network
 SPEED_KMH = 15              # riding speed used for time estimates
+NIGHT_FROM, NIGHT_TO = 19, 6   # night = 7 PM to 6 AM (same as risk_model.ipynb and the page)
+NIGHT_LAMBDA_BOOST = 1.5       # at night safety counts 1.5x more (lower visibility); 1.0 = night score only
 
 # Manhattan bounding box (from the Nominatim result for "Manhattan"), used to keep searches local
 VIEWBOX = (-74.0472, 40.8820, -73.9068, 40.6797)   # west, north, east, south
@@ -62,17 +67,25 @@ print("Loading street graph...")
 G = ox.load_graphml(GRAPH_FILE)
 
 risk_table = {}
+HAS_NIGHT = False
 if os.path.exists(RISK_FILE):
     r = pd.read_csv(RISK_FILE)
-    risk_table = {(u, v, k): (risk, rate) for u, v, k, risk, rate
-                  in zip(r.u, r.v, r.key, r.risk, r.crash_rate)}
+    HAS_NIGHT = "risk_night" in r.columns
+    if not HAS_NIGHT:
+        print("No risk_night column: rerun risk_model.ipynb for the night score. Using the day score at night.")
+    rn = r.risk_night if HAS_NIGHT else r.risk
+    # night crashes per km per year (the all-hours rate times the street's estimated night share), for display
+    nrate = r.crash_rate * r.night_share if HAS_NIGHT else r.crash_rate
+    risk_table = {(u, v, k): vals for u, v, k, *vals
+                  in zip(r.u, r.v, r.key, r.risk, r.crash_rate, rn, nrate)}
 else:
     print(f"WARNING: {RISK_FILE} not found; run risk_model.ipynb. Safest route will equal shortest.")
 
 for u, v, k, d in G.edges(keys=True, data=True):
     d["length"] = float(d["length"])
     d["bike_lane"] = has_bike_lane(d)
-    d["risk"], d["crash_rate"] = (float(x) for x in risk_table.get((u, v, k), (0.0, 0.0)))
+    d["risk"], d["crash_rate"], d["risk_night"], d["night_crash_rate"] = (
+        float(x) for x in risk_table.get((u, v, k), (0.0, 0.0, 0.0, 0.0)))
     d["bike_cost"] = d["length"] * (1.0 if d["bike_lane"] else OFF_LANE_PENALTY)
 
 print(f"{G.number_of_nodes():,} intersections, {G.number_of_edges():,} segments, "
@@ -82,10 +95,10 @@ app = Flask(__name__)
 
 
 # ---------------------------------------------------------------- routing
-def safety_weight(lam):
+def safety_weight(lam, rk):
     """Weight function for networkx on a MultiDiGraph: cheapest parallel edge."""
     def w(u, v, edges):
-        return min(d["length"] * (1 + lam * d["risk"]) for d in edges.values())
+        return min(d["length"] * (1 + lam * d[rk]) for d in edges.values())
     return w
 
 
@@ -94,7 +107,7 @@ def edge_for(u, v, cost):
     return min(G[u][v].values(), key=cost)
 
 
-def describe(route, cost):
+def describe(route, cost, rk="risk", ck="crash_rate"):
     """Geometry (split into segments) and summary stats for a node path."""
     segments, total, on_lane, risk_m, high_m, crash_exp = [], 0.0, 0.0, 0.0, 0.0, 0.0
     for u, v in zip(route[:-1], route[1:]):
@@ -106,10 +119,10 @@ def describe(route, cost):
         L = d["length"]
         total += L
         on_lane += L if d["bike_lane"] else 0
-        risk_m += L * d["risk"]
-        high_m += L if d["risk"] >= HIGH_RISK else 0
-        crash_exp += d["crash_rate"] * L / 1000          # past crashes / yr along the route
-        segments.append({"coords": coords, "risk": round(d["risk"], 3),
+        risk_m += L * d[rk]
+        high_m += L if d[rk] >= HIGH_RISK else 0
+        crash_exp += d[ck] * L / 1000                    # past crashes / yr along the route
+        segments.append({"coords": coords, "risk": round(d[rk], 3),
                          "bike_lane": d["bike_lane"], "name": street_name(d)})
     total = max(total, 1e-9)
     return {
@@ -158,8 +171,13 @@ def api_route():
         olat, olon = float(request.args["olat"]), float(request.args["olon"])
         dlat, dlon = float(request.args["dlat"]), float(request.args["dlon"])
         lam = min(max(float(request.args.get("lambda", DEFAULT_LAMBDA)), 0.0), MAX_LAMBDA)
+        hour = int(request.args.get("time", "12:00").split(":")[0]) % 24
     except (KeyError, ValueError):
         return jsonify(error="Need numeric olat, olon, dlat, dlon."), 400
+
+    night = hour >= NIGHT_FROM or hour < NIGHT_TO
+    rk, ck = ("risk_night", "night_crash_rate") if night else ("risk", "crash_rate")
+    lam_used = lam * NIGHT_LAMBDA_BOOST if night else lam
 
     orig, od = snap(olat, olon)
     dest, dd = snap(dlat, dlon)
@@ -173,13 +191,13 @@ def api_route():
     plans = {
         "shortest": (lambda d: d["length"], "length"),
         "bike_lane": (lambda d: d["bike_cost"], "bike_cost"),
-        "safest": (lambda d: d["length"] * (1 + lam * d["risk"]), safety_weight(lam)),
+        "safest": (lambda d: d["length"] * (1 + lam_used * d[rk]), safety_weight(lam_used, rk)),
     }
     out = {}
     try:
         for name, (cost, weight) in plans.items():
             path = nx.shortest_path(G, orig, dest, weight=weight)
-            out[name] = describe(path, cost)
+            out[name] = describe(path, cost, rk, ck)   # stats use the score for this time of day
             out[name]["nodes"] = len(path)
     except nx.NetworkXNoPath:
         return jsonify(error="No bikeable route between those points."), 404
@@ -189,7 +207,8 @@ def api_route():
         r["extra_pct"] = round(100 * (r["km"] / base - 1)) if base else 0
     return jsonify(routes=out, snapped={"start": [G.nodes[orig]["y"], G.nodes[orig]["x"]],
                                         "end": [G.nodes[dest]["y"], G.nodes[dest]["x"]]},
-                   lam=lam)
+                   lam=lam, lam_used=lam_used, night=night, night_score=night and HAS_NIGHT,
+                   night_boost=NIGHT_LAMBDA_BOOST)
 
 
 @app.get("/api/geocode")
@@ -232,7 +251,8 @@ def _risk_layer():
         else:
             coords = [[round(G.nodes[n]["x"], 5), round(G.nodes[n]["y"], 5)] for n in (u, v)]
         feats.append({"type": "Feature", "geometry": {"type": "LineString", "coordinates": coords},
-                      "properties": {"r": round(d["risk"], 2), "n": street_name(d)}})
+                      "properties": {"r": round(d["risk"], 2), "rn": round(d["risk_night"], 2),
+                                     "n": street_name(d)}})
     return json.dumps({"type": "FeatureCollection", "features": feats})
 
 
