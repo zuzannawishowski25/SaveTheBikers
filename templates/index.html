@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaveTheBikers: safer bike routes in Manhattan</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --ink: #1d2327; --muted: #5f6b73; --line: #dde3e7; --bg: #f6f8f9; --card: #fff;
+    --shortest: #8a5a44; --bike_lane: #2b6cb0; --safest: #1f8a4c; --accent: #1f8a4c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #app { display: flex; height: 100%; }
+  #panel { width: 380px; flex: none; overflow-y: auto; background: var(--bg); border-right: 1px solid var(--line); padding: 18px 18px 28px; }
+  #map { flex: 1; }
+  h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  label.f { display: block; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 10px 0 4px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  input[type=text] { flex: 1; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
+  input[type=text]:focus { outline: 2px solid #9cc9ae; border-color: transparent; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+  button:hover { background: #eef2f4; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; width: 100%; padding: 10px; margin-top: 14px; }
+  button.primary:hover { filter: brightness(1.07); }
+  .results { list-style: none; margin: 4px 0 0 18px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; }
+  .results li { padding: 7px 10px; cursor: pointer; border-top: 1px solid var(--line); font-size: 13px; }
+  .results li:first-child { border-top: 0; }
+  .results li:hover { background: #eef6f1; }
+  .tools { display: flex; gap: 6px; margin-top: 8px; }
+  .tools button { font-size: 13px; padding: 6px 9px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  .slider { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .slider input { width: 100%; accent-color: var(--accent); }
+  .slider .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .cards { margin-top: 16px; display: grid; gap: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .card.sel { box-shadow: 0 0 0 2px var(--c); }
+  .card h3 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
+  .card h3 small { white-space: nowrap; margin-left: 8px; font-weight: 500; color: var(--muted); font-size: 12.5px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; margin-top: 6px; }
+  .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11.5px; color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .badge { white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; background: var(--c); border-radius: 99px; padding: 1px 7px; margin-left: 6px; vertical-align: 2px; }
+  details { margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  ol.turns { margin: 8px 0 2px; padding-left: 20px; }
+  ol.turns li { margin: 2px 0; }
+  ol.turns span { color: var(--muted); }
+  .toggles { margin-top: 14px; display: grid; gap: 6px; }
+  .toggles label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .legend i { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #1a9850, #fee08b, #d73027); }
+  #err { display: none; margin-top: 12px; padding: 9px 11px; border-radius: 8px; background: #fdecea; color: #8a1c13; border: 1px solid #f5c2bd; }
+  #busy { display: none; color: var(--muted); margin-top: 10px; }
+  @media (max-width: 760px) {
+    #app { flex-direction: column; }
+    #panel { width: 100%; max-height: 55%; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>SaveTheBikers</h1>
+    <p class="sub">Compare the shortest bike route in Manhattan with safer ones, based on past cyclist crashes, bike lanes and road type.</p>
+
+    <label class="f" for="startIn">Start</label>
+    <div class="row"><span class="dot" style="background:#1f6feb"></span>
+      <input id="startIn" type="text" placeholder="Address or place, e.g. Union Square" autocomplete="off">
+      <button data-search="start" title="Search">Search</button></div>
+    <ul class="results" id="startRes" hidden></ul>
+
+    <label class="f" for="endIn">Destination</label>
+    <div class="row"><span class="dot" style="background:#222"></span>
+      <input id="endIn" type="text" placeholder="Address or place, e.g. Columbus Circle" autocomplete="off">
+      <button data-search="end" title="Search">Search</button></div>
+    <ul class="results" id="endRes" hidden></ul>
+
+    <div class="tools">
+      <button id="locBtn">Use my location</button>
+      <button id="swapBtn">Swap</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+    <p class="hint">Or click the map: the first click sets the start, the second the destination. Drag the pins to adjust.</p>
+
+    <div class="slider">
+      <label class="f" for="lam" style="margin-top:0">How much should safety count?</label>
+      <div class="hint" id="lamVal" style="margin:0 0 6px"></div>
+      <input id="lam" type="range" min="0" max="{{ max_lambda }}" step="0.5" value="{{ default_lambda }}">
+      <div class="ends"><span>Ignore risk</span><span>Avoid risky streets at any cost</span></div>
+    </div>
+
+    <button class="primary" id="goBtn">Find routes</button>
+    <div id="busy">Finding routes…</div>
+    <div id="err"></div>
+
+    <div class="cards" id="cards"></div>
+    <details id="turnsBox" hidden><summary>Directions (<span id="turnsName"></span>)</summary><ol class="turns" id="turns"></ol></details>
+
+    <div class="toggles">
+      <label><input type="checkbox" id="riskColor"> Color the selected route by street risk</label>
+      <label><input type="checkbox" id="riskLayer"> Show risk of every street</label>
+      <div class="legend">safer <i></i> riskier</div>
+    </div>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script>
+const ROUTES = {
+  shortest:  { title: "Shortest",            color: getVar("--shortest"),  blurb: "Least distance" },
+  bike_lane: { title: "Bike-lane preferred", color: getVar("--bike_lane"), blurb: "Streets without a lane count 1.5x" },
+  safest:    { title: "Safest",              color: getVar("--safest"),    blurb: "Avoids streets with high risk scores" },
+};
+const ORDER = ["safest", "bike_lane", "shortest"];
+function getVar(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+const $ = id => document.getElementById(id);
+
+const map = L.map("map", { zoomControl: true }).setView([40.765, -73.975], 13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+const pinIcon = color => L.divIcon({
+  className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+  html: `<div style="width:22px;height:22px;border-radius:50%;background:${color};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`
+});
+const points = { start: null, end: null };
+const markers = { start: null, end: null };
+let data = null, selected = "safest", routeLayer = L.layerGroup().addTo(map), riskLayer = null;
+
+function riskColor(r) {             // same green-yellow-red scale as risk_map.html
+  const stops = [[0, [26, 152, 80]], [0.5, [254, 224, 139]], [1, [215, 48, 39]]];
+  r = Math.max(0, Math.min(1, r));
+  const i = r <= 0.5 ? 0 : 1, [a, ca] = stops[i], [b, cb] = stops[i + 1], t = (r - a) / (b - a);
+  return `rgb(${ca.map((c, k) => Math.round(c + t * (cb[k] - c))).join(",")})`;
+}
+
+// ------------------------------------------------------------ choosing points
+function setPoint(which, lat, lon, label) {
+  points[which] = { lat, lon };
+  if (label !== undefined) $(which + "In").value = label;
+  else if (!$(which + "In").value || $(which + "In").dataset.auto) {
+    $(which + "In").value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; $(which + "In").dataset.auto = 1;
+  }
+  if (label !== undefined) delete $(which + "In").dataset.auto;
+  if (markers[which]) markers[which].setLatLng([lat, lon]);
+  else {
+    markers[which] = L.marker([lat, lon], { draggable: true, icon: pinIcon(which === "start" ? "#1f6feb" : "#222"),
+      title: which === "start" ? "Start" : "Destination" }).addTo(map);
+    markers[which].on("dragend", e => {
+      const p = e.target.getLatLng(); $(which + "In").dataset.auto = 1; $(which + "In").value = "";
+      setPoint(which, p.lat, p.lng); route();
+    });
+  }
+}
+
+map.on("click", e => {
+  const which = !points.start ? "start" : !points.end ? "end" : null;
+  if (!which) return;                       // both set: drag pins instead
+  $(which + "In").dataset.auto = 1; $(which + "In").value = "";
+  setPoint(which, e.latlng.lat, e.latlng.lng);
+  if (points.start && points.end) route();
+});
+
+async function search(which) {
+  const q = $(which + "In").value.trim(), list = $(which + "Res");
+  if (!q) return;
+  const coord = q.match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);   // typed "lat, lon"
+  if (coord) { setPoint(which, +coord[1], +coord[2], q); list.hidden = true; return maybeRoute(); }
+  list.innerHTML = "<li>Searching…</li>"; list.hidden = false;
+  try {
+    const res = await (await fetch("/api/geocode?q=" + encodeURIComponent(q))).json();
+    if (!res.results.length) { list.innerHTML = "<li>No match in Manhattan. Try adding a cross street.</li>"; return; }
+    list.innerHTML = "";
+    res.results.forEach(r => {
+      const li = document.createElement("li"); li.textContent = r.label;
+      li.onclick = () => { setPoint(which, r.lat, r.lon, r.label.split(",").slice(0, 2).join(",")); list.hidden = true; maybeRoute(); };
+      list.appendChild(li);
+    });
+    if (res.results.length === 1) list.firstChild.click();
+  } catch { list.innerHTML = "<li>Search is unavailable right now. Click the map instead.</li>"; }
+}
+function maybeRoute() {
+  if (points.start && points.end) route();
+  else map.panTo(points.start ? [points.start.lat, points.start.lon] : [points.end.lat, points.end.lon]);
+}
+document.querySelectorAll("[data-search]").forEach(b => b.onclick = () => search(b.dataset.search));
+["start", "end"].forEach(w => $(w + "In").addEventListener("keydown", e => { if (e.key === "Enter") search(w); }));
+
+$("locBtn").onclick = () => {
+  if (!navigator.geolocation) return showErr("Your browser doesn't share location.");
+  navigator.geolocation.getCurrentPosition(
+    p => { setPoint("start", p.coords.latitude, p.coords.longitude, "My location"); maybeRoute(); },
+    () => showErr("Couldn't get your location."));
+};
+$("swapBtn").onclick = () => {
+  if (!points.start && !points.end) return;
+  const [s, e, si, ei] = [points.start, points.end, $("startIn").value, $("endIn").value];
+  ["start", "end"].forEach(w => { if (markers[w]) { map.removeLayer(markers[w]); markers[w] = null; } points[w] = null; });
+  if (e) setPoint("start", e.lat, e.lon, ei);
+  if (s) setPoint("end", s.lat, s.lon, si);
+  maybeRoute();
+};
+$("clearBtn").onclick = () => {
+  ["start", "end"].forEach(w => { if (markers[w]) map.removeLayer(markers[w]); markers[w] = null; points[w] = null; $(w + "In").value = ""; });
+  routeLayer.clearLayers(); data = null; $("cards").innerHTML = ""; $("turnsBox").hidden = true; showErr("");
+};
+
+// ------------------------------------------------------------ routing
+const lam = $("lam");
+const lamLabel = () => $("lamVal").textContent =
+  +lam.value === 0 ? "Off: the safest route is just the shortest." : `The riskiest street counts as ${(1 + +lam.value).toFixed(1)}x its real length.`;
+lam.oninput = lamLabel; lamLabel();
+let lamTimer; lam.onchange = () => { clearTimeout(lamTimer); lamTimer = setTimeout(() => points.start && points.end && route(), 150); };
+$("goBtn").onclick = () => {
+  if (!points.start || !points.end) return showErr("Set a start and a destination first (search, or click the map).");
+  route();
+};
+
+function showErr(msg) { $("err").textContent = msg; $("err").style.display = msg ? "block" : "none"; }
+
+async function route() {
+  showErr(""); $("busy").style.display = "block";
+  const p = new URLSearchParams({ olat: points.start.lat, olon: points.start.lon,
+                                  dlat: points.end.lat, dlon: points.end.lon, lambda: lam.value });
+  try {
+    const r = await fetch("/api/route?" + p), j = await r.json();
+    if (!r.ok) { showErr(j.error || "Routing failed."); routeLayer.clearLayers(); $("cards").innerHTML = ""; return; }
+    data = j; renderCards(); draw(true);
+  } catch { showErr("Couldn't reach the routing server. Is app.py running?"); }
+  finally { $("busy").style.display = "none"; }
+}
+
+function sameAs(name) {    // detect routes that are identical to an earlier one in ORDER
+  const key = n => data.routes[n].segments.map(s => s.coords[0].join()).join("|");
+  for (const other of ORDER) { if (other === name) return null; if (key(other) === key(name)) return other; }
+  return null;
+}
+
+function renderCards() {
+  const R = data.routes, safestRisk = Math.min(...ORDER.map(n => R[n].avg_risk));
+  $("cards").innerHTML = "";
+  ORDER.forEach(name => {
+    const r = R[name], meta = ROUTES[name], dup = sameAs(name);
+    const div = document.createElement("div");
+    div.className = "card" + (name === selected ? " sel" : ""); div.style.setProperty("--c", meta.color);
+    div.innerHTML = `
+      <h3><span>${meta.title}${r.avg_risk === safestRisk && !dup && name !== "shortest" ? '<span class="badge">lowest risk</span>' : ""}</span>
+          <small>${r.km} km · ${r.minutes} min${r.extra_pct > 0 ? ` · +${r.extra_pct}%` : ""}</small></h3>
+      <div class="stats">
+        <div class="stat"><b>${r.pct_bike_lane}%</b><span>on bike lanes</span></div>
+        <div class="stat"><b>${r.avg_risk.toFixed(2)}</b><span>avg risk (0–1)</span></div>
+        <div class="stat"><b>${r.pct_high_risk}%</b><span>on high-risk streets</span></div>
+      </div>
+      <div class="note">${dup ? `Same path as ${ROUTES[dup].title}.` : meta.blurb}
+        · ~${r.crashes_per_year} cyclist crashes/yr nearby</div>`;
+    div.onclick = () => { selected = name; renderCards(); draw(false); };
+    $("cards").appendChild(div);
+  });
+  const sel = R[selected];
+  $("turnsName").textContent = ROUTES[selected].title;
+  $("turns").innerHTML = sel.turn_list.map(t =>
+    `<li>${t.street} <span>${t.m >= 1000 ? (t.m / 1000).toFixed(1) + " km" : t.m + " m"}</span></li>`).join("");
+  $("turnsBox").hidden = false;
+}
+
+function draw(fit) {
+  routeLayer.clearLayers();
+  if (!data) return;
+  const byRisk = $("riskColor").checked, bounds = L.latLngBounds([]);
+  // unselected routes first (thin, faded), selected on top
+  [...ORDER.filter(n => n !== selected), selected].forEach(name => {
+    const r = data.routes[name], isSel = name === selected, meta = ROUTES[name];
+    // white casing as one line under the whole selected route, so segment joins don't show
+    if (isSel) L.polyline(r.segments.map(s => s.coords), { color: "#fff", weight: 10, opacity: .9, interactive: false }).addTo(routeLayer);
+    if (!isSel) {      // other routes: one faded line each (per-segment lines overlap and look dotted)
+      r.segments.forEach(s => bounds.extend(s.coords));
+      L.polyline(r.segments.map(s => s.coords), { color: meta.color, weight: 4, opacity: .55 })
+        .bindTooltip(`${meta.title}: ${r.km} km`, { sticky: true })
+        .on("click", () => { selected = name; renderCards(); draw(false); }).addTo(routeLayer);
+      return;
+    }
+    r.segments.forEach(s => {
+      bounds.extend(s.coords);
+      L.polyline(s.coords, {
+        color: isSel && byRisk ? riskColor(s.risk) : meta.color,
+        weight: isSel ? 6 : 4, opacity: isSel ? 1 : .55, lineCap: "round"
+      }).bindTooltip(`<b>${s.name}</b><br>risk ${s.risk.toFixed(2)} · ${s.bike_lane ? "bike lane" : "no bike lane"}`, { sticky: true })
+        .on("click", () => { selected = name; renderCards(); draw(false); })
+        .addTo(routeLayer);
+    });
+  });
+  if (fit && bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40] });
+}
+$("riskColor").onchange = () => draw(false);
+
+$("riskLayer").onchange = async e => {
+  if (!e.target.checked) { if (riskLayer) map.removeLayer(riskLayer); return; }
+  if (!riskLayer) {
+    const gj = await (await fetch("/api/risk_layer")).json();
+    riskLayer = L.geoJSON(gj, {
+      renderer: L.canvas(), interactive: false,
+      style: f => ({ color: riskColor(f.properties.r), weight: 2, opacity: .75 })
+    });
+  }
+  riskLayer.addTo(map); riskLayer.bringToBack();
+};
+</script>
+</body>
+</html>
