@@ -6,8 +6,7 @@ An interactive/visual routing example in which a user selects a starting point a
 ```bash
 pip install -r requirements.txt
 # once, to build the inputs (both are gitignored):
-#   bike_routing.ipynb  -> manhattan_bike.graphml
-#   risk_model.ipynb    -> cache/edge_risk.csv
+#   risk_model.ipynb    -> cache/edge_risk.csv -> manhattan_bike.graphml
 python app.py
 ```
 
