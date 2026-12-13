@@ -10,6 +10,9 @@ import networkx as nx
 from route_preferences import is_turn
 
 DISTANCE_TOLERANCE_M = 1e-7
+PROPOSED_TURN_PENALTY_M = 60
+PROPOSED_RESIDENTIAL_DISCOUNT = 0.05
+PROPOSED_MAX_DETOUR = 0.15
 
 
 @dataclass(eq=False)

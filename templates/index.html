@@ -134,13 +134,10 @@
       <label class="f" for="lam" style="margin-top:0">How much should safety count?</label>
       <div class="hint" id="lamVal" style="margin:0 0 6px"></div>
       <input id="lam" type="range" min="0" max="{{ max_lambda }}" step="0.5" value="{{ default_lambda }}">
-      <div class="ends"><span>Ignore risk</span><span>Avoid risky streets at any cost</span></div>
+      <div class="ends"><span>Ignore risk</span><span>Prioritize lower risk</span></div>
+      <p class="hint">Risk-aware routing adds {{ turn_penalty }} m of cost per turn, discounts single-lane one-way residential streets by {{ residential_discount_pct }}%, and limits extra riding distance to {{ detour_cap_pct }}% above the shortest route.</p>
     </div>
 
-    <div class="toggles">
-      <label><input type="checkbox" id="quietStreets"> Prefer single-lane one-way residential streets</label>
-      <p class="hint">Applies to the risk-aware route.</p>
-    </div>
     <button class="primary" id="goBtn">Find routes</button>
     <div id="busy">Finding routes…</div>
     <div id="err"></div>
@@ -163,7 +160,7 @@
 const ROUTES = {
   shortest:  { title: "Shortest",            blurb: "Least distance" },
   bike_lane: { title: "Bike-lane preferred", blurb: "Streets without a lane count 1.5x" },
-  safest:    { title: "Risk-aware",          blurb: "Uses street risk scores and your preferences" },
+  safest:    { title: "Risk-aware",          blurb: "Balances street risk, distance, and turns" },
 };
 for (const [name, r] of Object.entries(ROUTES))          // colors come from CSS, so they follow day/night
   Object.defineProperty(r, "color", { get: () => getVar("--" + name) });
@@ -268,7 +265,7 @@ $("clearBtn").onclick = () => {
 // ------------------------------------------------------------ routing
 const lam = $("lam");
 const lamLabel = () => $("lamVal").textContent =
-  +lam.value === 0 ? "Risk score is off. Route preferences still apply."
+  +lam.value === 0 ? "Risk score is off. Turn cost and the residential discount still apply."
   : `The riskiest street counts as ${(1 + +lam.value * (isNight() ? NIGHT_BOOST : 1)).toFixed(1)}x its real length${isNight() ? " (night)" : ""}.`;
 lam.oninput = lamLabel; lamLabel();
 function isNight() { const h = Math.floor(rideMinutes() / 60); return h >= NIGHT_FROM || h < NIGHT_TO; }
@@ -278,8 +275,6 @@ $("goBtn").onclick = () => {
   route();
 };
 
-$("quietStreets").onchange = () => { if (points.start && points.end) route(); };
-
 function showErr(msg) { $("err").textContent = msg; $("err").style.display = msg ? "block" : "none"; }
 
 let routeRequest = 0;
@@ -288,8 +283,7 @@ async function route() {
   showErr(""); $("busy").style.display = "block";
   const p = new URLSearchParams({ olat: points.start.lat, olon: points.start.lon,
                                   dlat: points.end.lat, dlon: points.end.lon, lambda: lam.value,
-                                  time: $("when").value || "12:00",
-                                  quiet_streets: $("quietStreets").checked ? "1" : "0" });
+                                  time: $("when").value || "12:00" });
   try {
     const r = await fetch("/api/route?" + p), j = await r.json();
     if (requestId !== routeRequest) return;
@@ -335,7 +329,6 @@ function renderCards() {
         <div class="stat"><b>${r.pct_high_risk}%</b><span>on high-risk streets</span></div>
       </div>
       <div class="note">${dup ? `Same path as ${ROUTES[dup].title}.` : meta.blurb}
-        ${data.quiet_streets ? `· ${r.pct_single_lane_oneway}% single-lane one-way residential` : ""}
         · ~${r.crashes_per_year} ${data.night_score ? "night-time " : ""}cyclist crashes/yr nearby</div>`;
     div.onclick = () => { selected = name; renderCards(); draw(false); };
     $("cards").appendChild(div);

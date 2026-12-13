@@ -16,14 +16,14 @@ Open http://127.0.0.1:5000. Type an address and press Enter (or click the map tw
 |---|---|
 | Shortest | `length` |
 | Bike-lane preferred | `length × 1.5` if the street has no bike lane |
-| Risk-aware | `length × (1 + λ · risk)`; λ is the slider |
+| Risk-aware | `sum(length × (1 + λ · risk − eligible discount)) + 60 m × turns`, subject to a 15% distance cap |
 
-The optional **Prefer single-lane one-way residential streets** setting subtracts 3% of the segment length from its cost on OpenStreetMap residential and living streets with both one-way and one-traffic-lane tags. The displayed distance and risk use the actual route. Street tags are a proxy for local streets and do not measure traffic volume.
+The risk-aware route always uses a 5% cost discount on OpenStreetMap residential and living streets with both one-way and one-traffic-lane tags. The maximum actual riding distance is 115% of the shortest bikeable route. The λ slider controls only the weight of the risk score. Route cards report actual riding distance and a turn count. Street tags are a proxy for local streets and do not measure traffic volume.
 
-The [turn penalty proposal](docs/turn-penalty-evaluation.md) evaluates adding a fixed 60 m per turn to the risk-aware route cost.
+The [turn penalty evaluation](docs/turn-penalty-evaluation.md) documents the initial sweep behind the 60 m setting.
 
 ### Files
-- `app.py`: Flask backend. Loads the graph and risk scores once, runs Dijkstra (`/api/route`), searches addresses through OpenStreetMap Nominatim limited to Manhattan (`/api/geocode`), and serves the risk overlay (`/api/risk_layer`).
+- `app.py`: Flask backend. Loads the graph and risk scores once, computes the comparison routes and the capped risk-aware route (`/api/route`), searches addresses through OpenStreetMap Nominatim limited to Manhattan (`/api/geocode`), and serves the risk overlay (`/api/risk_layer`).
 - `templates/index.html`: the Leaflet map page (search, click/drag pins, safety slider, route cards, directions, risk overlay).
 
 Address search follows Nominatim's usage policy: it searches when you press Enter, not as you type, so keep it to demo traffic.

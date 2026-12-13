@@ -6,7 +6,7 @@ routes computed on the same graph as bike_routing.ipynb:
 
   - Shortest:            Dijkstra on segment length
   - Bike-lane preferred: streets without a bike lane cost 1.5x their length
-  - Safest:              length * (1 + lambda * risk), risk from cache/edge_risk.csv (risk_model.ipynb)
+  - Risk-aware:         weighted risk, a turn cost, and a residential preference under a distance cap
 
 For rides between 7 PM and 6 AM the Safest route uses the night risk score (risk_night, built from
 night-time crashes only) and lambda is multiplied by NIGHT_LAMBDA_BOOST.
@@ -29,6 +29,10 @@ import osmnx as ox
 import pandas as pd
 from flask import Flask, jsonify, render_template, request
 
+from capped_routing import (
+    PROPOSED_MAX_DETOUR, PROPOSED_RESIDENTIAL_DISCOUNT, PROPOSED_TURN_PENALTY_M,
+    minimum_cost_edges,
+)
 from route_preferences import (
     edge_coordinates, prepare_preferences, risk_cost, route_turns, shortest_edges,
 )
@@ -83,7 +87,7 @@ if os.path.exists(RISK_FILE):
     risk_table = {(u, v, k): vals for u, v, k, *vals
                   in zip(r.u, r.v, r.key, r.risk, r.crash_rate, rn, nrate)}
 else:
-    print(f"WARNING: {RISK_FILE} not found; run risk_model.ipynb. Safest route will equal shortest.")
+    print(f"WARNING: {RISK_FILE} not found; run risk_model.ipynb. Routing will use zero risk scores.")
 
 for u, v, k, d in G.edges(keys=True, data=True):
     d["length"] = float(d["length"])
@@ -122,6 +126,7 @@ def describe(edges, rk="risk", ck="crash_rate"):
     return {
         "segments": segments,
         "km": round(total / 1000, 2),
+        "distance_m": total,
         "minutes": round(total / 1000 / SPEED_KMH * 60),
         "pct_bike_lane": round(100 * on_lane / total),
         "pct_local_road": round(100 * local / total),
@@ -159,7 +164,12 @@ def snap(lat, lon):
 
 @app.get("/")
 def index():
-    return render_template("index.html", default_lambda=DEFAULT_LAMBDA, max_lambda=MAX_LAMBDA)
+    return render_template(
+        "index.html", default_lambda=DEFAULT_LAMBDA, max_lambda=MAX_LAMBDA,
+        turn_penalty=PROPOSED_TURN_PENALTY_M,
+        residential_discount_pct=round(PROPOSED_RESIDENTIAL_DISCOUNT * 100),
+        detour_cap_pct=round(PROPOSED_MAX_DETOUR * 100),
+    )
 
 
 @app.get("/api/route")
@@ -172,7 +182,6 @@ def api_route():
     except (KeyError, ValueError):
         return jsonify(error="Need numeric olat, olon, dlat, dlon."), 400
 
-    prefer_local = request.args.get("quiet_streets") == "1"
     night = hour >= NIGHT_FROM or hour < NIGHT_TO
     rk, ck = ("risk_night", "night_crash_rate") if night else ("risk", "crash_rate")
     lam_used = lam * NIGHT_LAMBDA_BOOST if night else lam
@@ -186,27 +195,36 @@ def api_route():
     if orig == dest:
         return jsonify(error="Start and destination are the same intersection."), 400
 
-    plans = {
-        "shortest": lambda d: d["length"],
-        "bike_lane": lambda d: d["bike_cost"],
-        "safest": lambda d: risk_cost(d, rk, lam_used, prefer_local),
-    }
-    out = {}
+    def cost(edge):
+        return risk_cost(edge, rk, lam_used, True, residential_discount=PROPOSED_RESIDENTIAL_DISCOUNT)
+
     try:
-        for name, cost in plans.items():
-            edges = shortest_edges(G, orig, dest, cost)
-            out[name] = describe(edges, rk, ck)
-            out[name]["nodes"] = len(edges) + 1
+        shortest = shortest_edges(G, orig, dest, lambda edge: edge["length"])
+        bike_lane = shortest_edges(G, orig, dest, lambda edge: edge["bike_cost"])
+        reverse = G.reverse(copy=False)
+        distances = nx.single_source_dijkstra_path_length(reverse, dest, weight="length")
+        costs = nx.single_source_dijkstra_path_length(
+            reverse, dest, weight=lambda u, v, edges: min(cost(edge) for edge in edges.values()),
+        )
+        proposed = minimum_cost_edges(
+            G, orig, dest, cost, PROPOSED_TURN_PENALTY_M, costs,
+            max_distance=distances[orig] * (1 + PROPOSED_MAX_DETOUR),
+            distance_to_destination=distances,
+        )
     except nx.NetworkXNoPath:
         return jsonify(error="No bikeable route between those points."), 404
 
-    base = out["shortest"]["km"]
-    for r in out.values():
-        r["extra_pct"] = round(100 * (r["km"] / base - 1)) if base else 0
+    out = {}
+    base = distances[orig]
+    for name, edges in (("shortest", shortest), ("bike_lane", bike_lane), ("safest", proposed)):
+        stats = describe(edges, rk, ck)
+        stats["nodes"] = len(edges) + 1
+        stats["extra_pct"] = round(100 * (stats["distance_m"] / base - 1), 1) if base else 0
+        out[name] = stats
     return jsonify(routes=out, snapped={"start": [G.nodes[orig]["y"], G.nodes[orig]["x"]],
                                         "end": [G.nodes[dest]["y"], G.nodes[dest]["x"]]},
                    lam=lam, lam_used=lam_used, night=night, night_score=night and HAS_NIGHT,
-                   night_boost=NIGHT_LAMBDA_BOOST, quiet_streets=prefer_local)
+                   night_boost=NIGHT_LAMBDA_BOOST)
 
 
 @app.get("/api/geocode")

@@ -1,6 +1,6 @@
 # Proposal to add a turn penalty to the risk-aware route
 
-Add a fixed **60 m per turn** to the risk-aware route cost. The proposal keeps the shortest-distance and bike-lane routes as comparison baselines. The turn penalty is currently available in the offline evaluator.
+The risk-aware route on the proposal branch adds a fixed **60 m per turn**. The shortest-distance and bike-lane routes serve as comparison baselines. The offline evaluator also supports other turn penalties.
 
 ## How it enters the route cost
 

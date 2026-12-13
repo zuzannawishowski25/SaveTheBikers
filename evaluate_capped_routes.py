@@ -7,7 +7,10 @@ import networkx as nx
 import pandas as pd
 
 from app import G, MAX_SNAP_M, snap
-from capped_routing import DISTANCE_TOLERANCE_M, minimum_cost_edges
+from capped_routing import (
+    DISTANCE_TOLERANCE_M, PROPOSED_MAX_DETOUR, PROPOSED_RESIDENTIAL_DISCOUNT,
+    PROPOSED_TURN_PENALTY_M, minimum_cost_edges,
+)
 from evaluate_route_preferences import MODES, campus_suite, landmark_suite, route_metrics
 from route_preferences import risk_cost, shortest_edges
 
@@ -87,9 +90,12 @@ def main():
     parser.add_argument("--csv", type=Path, required=True, help="write route metrics")
     parser.add_argument("--suite", choices=("campuses", "landmarks"), default="campuses",
                         help="select the campus benchmark or the landmark holdout")
-    parser.add_argument("--turn-penalty", type=float, default=60, help="meters of routing cost per turn")
-    parser.add_argument("--residential-discount", type=float, default=5, help="percent of eligible street length")
-    parser.add_argument("--max-detour", type=float, default=15, help="percent above the shortest bike route")
+    parser.add_argument("--turn-penalty", type=float, default=PROPOSED_TURN_PENALTY_M,
+                        help="meters of routing cost per turn")
+    parser.add_argument("--residential-discount", type=float, default=100 * PROPOSED_RESIDENTIAL_DISCOUNT,
+                        help="percent of eligible street length")
+    parser.add_argument("--max-detour", type=float, default=100 * PROPOSED_MAX_DETOUR,
+                        help="percent above the shortest bike route")
     args = parser.parse_args()
     if not 0 <= args.turn_penalty < float("inf") or not 0 <= args.max_detour < float("inf"):
         parser.error("turn penalty and max detour must be nonnegative and finite")
