@@ -70,6 +70,20 @@ def campus_suite():
     return places, {"campus_pairs": permutations(places, 2)}
 
 
+def landmark_suite():
+    with Path(__file__).with_name("manhattan_landmarks.csv").open(newline="", encoding="utf-8") as file:
+        places = {
+            row["landmark"]: (float(row["latitude"]), float(row["longitude"]))
+            for row in csv.DictReader(file)
+        }
+    groups = {}
+    with Path(__file__).with_name("manhattan_landmark_trips.csv").open(newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            group = f"{int(row['target_miles']):02d} mi · {row['direction']}"
+            groups.setdefault(group, []).append((row["origin"], row["destination"]))
+    return places, groups
+
+
 def route_metrics(path, risk_key):
     edges = [G.edges[edge] for edge in path]
     distance = sum(edge["length"] for edge in edges)
@@ -92,7 +106,12 @@ def evaluate(penalties, compare_residential=False, suite="original", residential
         residential_options = (0, SINGLE_LANE_DISCOUNT) if compare_residential else (0,)
     else:
         residential_options = sorted({0, *residential_discounts})
-    places, trip_groups = campus_suite() if suite == "campuses" else (PLACES, TRIPS)
+    if suite == "landmarks":
+        places, trip_groups = landmark_suite()
+    elif suite == "campuses":
+        places, trip_groups = campus_suite()
+    else:
+        places, trip_groups = PLACES, TRIPS
     snapped = {name: snap(*coords) for name, coords in places.items()}
     for group, trips in trip_groups.items():
         for start, end in trips:
@@ -137,8 +156,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, required=True, help="write per-trip metrics")
     parser.add_argument(
-        "--suite", choices=("original", "campuses"), default="original",
-        help="run the original trips or every ordered pair of Manhattan campus endpoints",
+        "--suite", choices=("original", "campuses", "landmarks"), default="original",
+        help="select the original trips, all campus pairs, or the landmark holdout",
     )
     parser.add_argument(
         "--turn-penalties", metavar="METERS", nargs="+", type=int, default=TURN_PENALTIES,

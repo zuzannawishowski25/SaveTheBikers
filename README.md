@@ -49,3 +49,15 @@ The offline cap experiment compares shortest-distance, uncapped preference, and 
 ```sh
 python evaluate_capped_routes.py --csv cache/campus-capped-results.csv
 ```
+
+### Landmark holdout
+
+The [landmark roster](manhattan_landmarks.csv) and [fixed trips](manhattan_landmark_trips.csv) define 40 pairs of Manhattan landmarks, with both directions included. Each target from 1 to 10 miles has eight directional trips. Both directions must be within half a mile of the target on the saved bike graph. The routes and their reverses share the same distance band and direction category.
+
+The direction labels use endpoint displacement relative to Manhattan's street grid, with a northbound avenue axis about 29° east of geographic north. Crosstown examples cover the 1–3 mile bands. North–south and mixed examples cover all ten. The landmarks were selected using only geography and shortest-route length, and their snapped graph nodes are separate from the campus and original landmark benchmarks. Addresses were located with [NYC Planning GeoSearch](https://geosearch.planninglabs.nyc/docs/).
+
+Once the campus experiments have fixed a configuration, run it on the holdout. The CSV includes the distance and direction group for each route.
+
+```sh
+python evaluate_capped_routes.py --suite landmarks --csv cache/landmark-holdout-results.csv
+```

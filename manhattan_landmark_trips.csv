@@ -1,0 +1,81 @@
+origin,destination,direction,target_miles,shortest_miles,along_grid_miles,across_grid_miles
+Asphalt Green — Upper East Side,Guggenheim Museum,Crosstown,1,0.9337,0.1032,0.8664
+Guggenheim Museum,Asphalt Green — Upper East Side,Crosstown,1,1.0358,0.1032,0.8664
+Mount Vernon Hotel Museum,Central Park Zoo — Fifth Avenue access,Crosstown,1,1.1088,0.1355,0.7683
+Central Park Zoo — Fifth Avenue access,Mount Vernon Hotel Museum,Crosstown,1,0.8865,0.1355,0.7683
+Riverbank State Park,Sugar Hill Children’s Museum,Mixed,1,1.0785,0.5505,0.5514
+Sugar Hill Children’s Museum,Riverbank State Park,Mixed,1,1.0569,0.5505,0.5514
+African Burial Ground Visitor Center,NYPL Mulberry Street Library,North–south,1,1.0126,0.8035,0.1184
+NYPL Mulberry Street Library,African Burial Ground Visitor Center,North–south,1,1.0085,0.8035,0.1184
+Gracie Mansion — East End Avenue,American Museum of Natural History,Crosstown,2,2.0553,0.4687,1.5918
+American Museum of Natural History,Gracie Mansion — East End Avenue,Crosstown,2,2.0943,0.4687,1.5918
+Tompkins Square Park / NYPL Tompkins Square,Whitney Museum of American Art,Crosstown,2,1.9734,0.0208,1.7182
+Whitney Museum of American Art,Tompkins Square Park / NYPL Tompkins Square,Crosstown,2,2.0705,0.0208,1.7182
+Flatiron Building,Javits Center,Mixed,2,2.0370,0.6852,1.1498
+Javits Center,Flatiron Building,Mixed,2,1.9232,0.6852,1.1498
+The Center / LGBT Community Center,Port Authority Bus Terminal,North–south,2,1.9703,1.3807,0.1932
+Port Authority Bus Terminal,The Center / LGBT Community Center,North–south,2,2.0246,1.3807,0.1932
+Bellevue Hospital — First Avenue,Javits Center,Crosstown,3,2.7358,0.4217,1.8823
+Javits Center,Bellevue Hospital — First Avenue,Crosstown,3,2.5451,0.4217,1.8823
+Hudson Yards — 30 Hudson Yards,Sutton Place Park — East 57th Street access,Mixed,3,2.9753,1.2319,1.7244
+Sutton Place Park — East 57th Street access,Hudson Yards — 30 Hudson Yards,Mixed,3,2.9783,1.2319,1.7244
+New York City Hall / City Hall Park,Moynihan Train Hall,Mixed,3,2.9418,2.5552,0.7440
+Moynihan Train Hall,New York City Hall / City Hall Park,Mixed,3,3.0317,2.5552,0.7440
+Rockefeller Center,Museum of the City of New York,North–south,3,3.1321,2.7118,0.1523
+Museum of the City of New York,Rockefeller Center,North–south,3,2.8404,2.7118,0.1523
+Gracie Mansion — East End Avenue,Hamilton Grange National Memorial,Mixed,4,3.9865,2.6260,1.7074
+Hamilton Grange National Memorial,Gracie Mansion — East End Avenue,Mixed,4,3.9891,2.6260,1.7074
+NYPL Mulberry Street Library,Columbus Circle,Mixed,4,4.1365,3.0041,0.9152
+Columbus Circle,NYPL Mulberry Street Library,Mixed,4,3.9080,3.0041,0.9152
+Battery Maritime Building,Empire State Building,North–south,4,3.9455,3.5216,0.3964
+Empire State Building,Battery Maritime Building,North–south,4,3.8718,3.5216,0.3964
+New-York Historical,Sugar Hill Children’s Museum,North–south,4,4.0281,3.9296,0.1869
+Sugar Hill Children’s Museum,New-York Historical,North–south,4,4.0635,3.9296,0.1869
+Asphalt Green — Upper East Side,Hispanic Society Museum & Library,Mixed,5,5.1485,3.2490,1.9928
+Hispanic Society Museum & Library,Asphalt Green — Upper East Side,Mixed,5,4.8926,3.2490,1.9928
+Tenement Museum,New-York Historical,Mixed,5,5.0207,4.0555,1.3020
+New-York Historical,Tenement Museum,Mixed,5,4.9784,4.0555,1.3020
+Empire State Building,Studio Museum in Harlem,North–south,5,5.1248,4.5738,0.2648
+Studio Museum in Harlem,Empire State Building,North–south,5,4.9234,4.5738,0.2648
+Staten Island Ferry Whitehall Terminal,Rockefeller Center,North–south,5,4.7261,4.3594,0.4155
+Rockefeller Center,Staten Island Ferry Whitehall Terminal,North–south,5,4.7623,4.3594,0.4155
+Sutton Place Park — East 57th Street access,Riverbank State Park,Mixed,6,6.1267,4.3807,2.1082
+Riverbank State Park,Sutton Place Park — East 57th Street access,Mixed,6,6.0854,4.3807,2.1082
+Tenement Museum,Museum of the City of New York,Mixed,6,5.9049,5.4146,0.7184
+Museum of the City of New York,Tenement Museum,Mixed,6,5.9559,5.4146,0.7184
+Museum of Chinese in America,Julia de Burgos Latino Cultural Center,North–south,6,5.8243,5.7074,0.0358
+Julia de Burgos Latino Cultural Center,Museum of Chinese in America,North–south,6,5.8925,5.7074,0.0358
+The Center / LGBT Community Center,Apollo Theater,North–south,6,6.1147,5.6604,0.0765
+Apollo Theater,The Center / LGBT Community Center,North–south,6,6.0594,5.6604,0.0765
+Pier 17 / South Street Seaport,New York Public Library — Bloomingdale Library,Mixed,7,7.1787,6.3195,1.4756
+New York Public Library — Bloomingdale Library,Pier 17 / South Street Seaport,Mixed,7,7.1998,6.3195,1.4756
+Times Square — Broadway at 46th Street,United Palace,Mixed,7,7.1227,6.4842,0.8153
+United Palace,Times Square — Broadway at 46th Street,Mixed,7,6.8831,6.4842,0.8153
+Moynihan Train Hall,Morris-Jumel Mansion,North–south,7,6.8982,6.4605,0.1577
+Morris-Jumel Mansion,Moynihan Train Hall,North–south,7,6.9918,6.4605,0.1577
+Stonewall National Monument,Hamilton Grange National Memorial,North–south,7,6.9753,6.6746,0.4189
+Hamilton Grange National Memorial,Stonewall National Monument,North–south,7,7.0385,6.6746,0.4189
+Essex Market,Schomburg Center,Mixed,8,8.0560,7.0378,1.0847
+Schomburg Center,Essex Market,Mixed,8,8.0015,7.0378,1.0847
+United Nations Headquarters — First Avenue,United Palace,Mixed,8,7.8869,6.6895,1.8424
+United Palace,United Nations Headquarters — First Avenue,Mixed,8,8.1210,6.6895,1.8424
+Brookfield Place,Studio Museum in Harlem,North–south,8,8.1087,7.4208,0.0350
+Studio Museum in Harlem,Brookfield Place,North–south,8,8.1265,7.4208,0.0350
+The High Line — Gansevoort entrance,Morris-Jumel Mansion,North–south,8,7.7953,7.4952,0.0273
+Morris-Jumel Mansion,The High Line — Gansevoort entrance,North–south,8,7.7760,7.4952,0.0273
+New York Public Library — Schwarzman Building,Fort Tryon Park / The Met Cloisters,Mixed,9,8.9600,8.0196,1.4307
+Fort Tryon Park / The Met Cloisters,New York Public Library — Schwarzman Building,Mixed,9,8.9329,8.0196,1.4307
+Stonewall National Monument,George Washington Bridge Bus Station,Mixed,9,8.9585,8.5607,0.9340
+George Washington Bridge Bus Station,Stonewall National Monument,Mixed,9,8.9282,8.5607,0.9340
+Alexander Hamilton U.S. Custom House / Bowling Green,Schomburg Center,North–south,9,9.2776,8.5261,0.3718
+Schomburg Center,Alexander Hamilton U.S. Custom House / Bowling Green,North–south,9,8.8956,8.5261,0.3718
+Hudson Yards — 30 Hudson Yards,Dyckman Farmhouse Museum,North–south,9,9.0314,8.8542,0.2468
+Dyckman Farmhouse Museum,Hudson Yards — 30 Hudson Yards,North–south,9,9.2243,8.8542,0.2468
+Museum of Chinese in America,Bennett Park — Fort Washington Avenue access,Mixed,10,10.0360,9.2506,1.5556
+Bennett Park — Fort Washington Avenue access,Museum of Chinese in America,Mixed,10,9.9965,9.2506,1.5556
+The High Line — Gansevoort entrance,Fort Tryon Park / The Met Cloisters,Mixed,10,10.0159,9.4994,0.6796
+Fort Tryon Park / The Met Cloisters,The High Line — Gansevoort entrance,Mixed,10,10.0013,9.4994,0.6796
+Chelsea Market,Good Shepherd Church — Inwood,North–south,10,10.0299,9.7771,0.3009
+Good Shepherd Church — Inwood,Chelsea Market,North–south,10,10.1102,9.7771,0.3009
+Whitney Museum of American Art,Dyckman Farmhouse Museum,North–south,10,10.1513,9.8963,0.3429
+Dyckman Farmhouse Museum,Whitney Museum of American Art,North–south,10,10.2160,9.8963,0.3429
