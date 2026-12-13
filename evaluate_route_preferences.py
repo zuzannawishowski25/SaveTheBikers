@@ -1,7 +1,8 @@
 """Evaluate routing preferences on a fixed set of Manhattan trips by day and at night."""
 
 import argparse
-from itertools import product
+import csv
+from itertools import permutations, product
 from pathlib import Path
 
 import pandas as pd
@@ -27,7 +28,7 @@ PLACES = {
     "Macaulay Honors College": (40.774135, -73.980107),  # 35 West 67th Street
     "Guttman Community College": (40.752909, -73.984116),  # 50 West 40th Street
     "Hunter MFA": (40.723655, -74.008427),  # 205 Hudson Street
-    "Hunter Brookdale": (40.737952, -73.975468),  # 425 East 25th Street
+    "Hunter-Bellevue Nursing": (40.7082321, -74.0143778),  # Rector St at Washington St
 }
 TRIPS = {
     "comparison": [
@@ -48,7 +49,7 @@ TRIPS = {
         ("City College", "John Jay College"),
         ("Hunter Silberman", "Guttman Community College"),
         ("CUNY School of Public Health", "Macaulay Honors College"),
-        ("Baruch College", "Hunter Brookdale"),
+        ("Baruch College", "Hunter-Bellevue Nursing"),
     ],
 }
 TURN_PENALTIES = (0, 10, 25, 50)
@@ -56,6 +57,16 @@ MODES = {
     "Day": ("risk", DEFAULT_LAMBDA),
     "Night": ("risk_night", DEFAULT_LAMBDA * NIGHT_LAMBDA_BOOST),
 }
+
+
+def campus_suite():
+    roster = Path(__file__).with_name("manhattan_campuses.csv")
+    with roster.open(newline="", encoding="utf-8") as file:
+        places = {
+            row["campus"]: (float(row["latitude"]), float(row["longitude"]))
+            for row in csv.DictReader(file)
+        }
+    return places, {"campus_pairs": permutations(places, 2)}
 
 
 def route_metrics(path, risk_key):
@@ -74,11 +85,12 @@ def route_metrics(path, risk_key):
     }
 
 
-def evaluate(penalties, compare_residential=False):
+def evaluate(penalties, compare_residential=False, suite="original"):
     rows = []
     residential_options = (False, True) if compare_residential else (False,)
-    snapped = {name: snap(*coords) for name, coords in PLACES.items()}
-    for group, trips in TRIPS.items():
+    places, trip_groups = campus_suite() if suite == "campuses" else (PLACES, TRIPS)
+    snapped = {name: snap(*coords) for name, coords in places.items()}
+    for group, trips in trip_groups.items():
         for start, end in trips:
             origin, start_snap = snapped[start]
             destination, end_snap = snapped[end]
@@ -112,6 +124,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, required=True, help="write per-trip metrics")
     parser.add_argument(
+        "--suite", choices=("original", "campuses"), default="original",
+        help="run the original trips or every ordered pair of Manhattan campus endpoints",
+    )
+    parser.add_argument(
         "--turn-penalties", metavar="METERS", nargs="+", type=int, default=TURN_PENALTIES,
         help="turn penalties in meters of routing cost (the 0 m baseline is always included)",
     )
@@ -122,7 +138,7 @@ def main():
     args = parser.parse_args()
     if any(value < 0 for value in args.turn_penalties):
         parser.error("turn penalties must be nonnegative")
-    frame = evaluate(sorted({0, *args.turn_penalties}), args.compare_residential)
+    frame = evaluate(sorted({0, *args.turn_penalties}), args.compare_residential, args.suite)
     frame.to_csv(args.csv, index=False, float_format="%.5f")
     summary = frame.groupby(["group", "mode", "turn_penalty_m", "residential_preference"]).agg(
         changed=("changed_path", "sum"),

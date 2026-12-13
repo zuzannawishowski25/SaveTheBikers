@@ -27,3 +27,13 @@ The [turn penalty proposal](docs/turn-penalty-evaluation.md) evaluates adding a 
 - `templates/index.html`: the Leaflet map page (search, click/drag pins, safety slider, route cards, directions, risk overlay).
 
 Address search follows Nominatim's usage policy: it searches when you press Enter, not as you type, so keep it to demo traffic.
+
+### Campus route benchmark
+
+The campus suite uses one endpoint per distinct site in [the campus roster](manhattan_campuses.csv), including the two Manhattan CUNY community colleges. Programs that share a campus use the same endpoint. It runs every campus pair in both directions for day and night.
+
+```sh
+python evaluate_route_preferences.py --suite campuses --turn-penalties 0 --compare-residential --csv cache/campus-residential-results.csv
+```
+
+The original landmark suite is still the default. Its former Hunter Brookdale endpoint has been replaced with the current Hunter-Bellevue School of Nursing location.
