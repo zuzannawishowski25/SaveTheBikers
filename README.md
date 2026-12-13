@@ -43,3 +43,9 @@ python evaluate_route_preferences.py --suite campuses --turn-penalties 0 --resid
 ```
 
 The original landmark suite is still the default. Its former Hunter Brookdale endpoint has been replaced with the current Hunter-Bellevue School of Nursing location.
+
+The offline cap experiment compares shortest-distance, uncapped preference, and capped preference routes. Its defaults are a 60 m turn penalty, a 5% single-lane one-way discount, and a maximum distance 15% above the shortest bike route.
+
+```sh
+python evaluate_capped_routes.py --csv cache/campus-capped-results.csv
+```
