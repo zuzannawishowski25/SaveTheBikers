@@ -2,13 +2,14 @@
 
 import argparse
 import csv
+from hashlib import sha256
 from itertools import permutations, product
 from pathlib import Path
 
 import pandas as pd
 
 from app import DEFAULT_LAMBDA, G, HIGH_RISK, MAX_SNAP_M, NIGHT_LAMBDA_BOOST, snap
-from route_preferences import risk_cost, route_turns, shortest_edges
+from route_preferences import SINGLE_LANE_DISCOUNT, risk_cost, route_turns, shortest_edges
 
 # Public campus entrances and landmarks geocoded once with NYC Planning GeoSearch.
 PLACES = {
@@ -85,9 +86,12 @@ def route_metrics(path, risk_key):
     }
 
 
-def evaluate(penalties, compare_residential=False, suite="original"):
+def evaluate(penalties, compare_residential=False, suite="original", residential_discounts=None):
     rows = []
-    residential_options = (False, True) if compare_residential else (False,)
+    if residential_discounts is None:
+        residential_options = (0, SINGLE_LANE_DISCOUNT) if compare_residential else (0,)
+    else:
+        residential_options = sorted({0, *residential_discounts})
     places, trip_groups = campus_suite() if suite == "campuses" else (PLACES, TRIPS)
     snapped = {name: snap(*coords) for name, coords in places.items()}
     for group, trips in trip_groups.items():
@@ -106,17 +110,26 @@ def evaluate(penalties, compare_residential=False, suite="original"):
 
                 baseline_path = shortest_edges(G, origin, destination, baseline_cost)
                 baseline = route_metrics(baseline_path, risk_key)
-                for penalty, residential in product(penalties, residential_options):
-                    def cost(edge):
-                        return risk_cost(edge, risk_key, risk_weight, prefer_local=residential)
+                for penalty, discount in product(penalties, residential_options):
+                    path = baseline_path
+                    if penalty or discount:
+                        def cost(edge):
+                            return risk_cost(
+                                edge, risk_key, risk_weight, prefer_local=bool(discount),
+                                residential_discount=discount,
+                            )
 
-                    path = shortest_edges(G, origin, destination, cost, penalty) if penalty or residential else baseline_path
+                        path = shortest_edges(G, origin, destination, cost, penalty)
                     values = route_metrics(path, risk_key)
-                    rows.append({
+                    row = {
                         **origin_data, "mode": mode, "turn_penalty_m": penalty,
-                        "residential_preference": residential, "changed_path": path != baseline_path,
+                        "residential_preference": bool(discount), "changed_path": path != baseline_path,
                         **values, **{f"delta_{key}": value - baseline[key] for key, value in values.items()},
-                    })
+                    }
+                    if residential_discounts is not None:
+                        row["residential_discount_pct"] = 100 * discount
+                        row["path_id"] = sha256(repr(path).encode()).hexdigest()
+                    rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -131,16 +144,28 @@ def main():
         "--turn-penalties", metavar="METERS", nargs="+", type=int, default=TURN_PENALTIES,
         help="turn penalties in meters of routing cost (the 0 m baseline is always included)",
     )
-    parser.add_argument(
+    residential = parser.add_mutually_exclusive_group()
+    residential.add_argument(
         "--compare-residential", action="store_true",
-        help="run each setting with the single-lane one-way discount off and on",
+        help="run each setting with the app's single-lane one-way discount off and on",
+    )
+    residential.add_argument(
+        "--residential-discounts", metavar="PERCENT", nargs="+", type=float,
+        help="compare single-lane one-way discounts as percentages, including a 0%% baseline",
     )
     args = parser.parse_args()
     if any(value < 0 for value in args.turn_penalties):
         parser.error("turn penalties must be nonnegative")
-    frame = evaluate(sorted({0, *args.turn_penalties}), args.compare_residential, args.suite)
+    discounts = args.residential_discounts
+    if discounts is not None and any(not 0 <= value < 100 for value in discounts):
+        parser.error("residential discounts must be at least 0 and less than 100")
+    frame = evaluate(
+        sorted({0, *args.turn_penalties}), args.compare_residential, args.suite,
+        residential_discounts=None if discounts is None else [value / 100 for value in discounts],
+    )
     frame.to_csv(args.csv, index=False, float_format="%.5f")
-    summary = frame.groupby(["group", "mode", "turn_penalty_m", "residential_preference"]).agg(
+    discount_column = "residential_preference" if discounts is None else "residential_discount_pct"
+    summary = frame.groupby(["group", "mode", "turn_penalty_m", discount_column]).agg(
         changed=("changed_path", "sum"),
         turns=("delta_turns", "mean"),
         distance_m=("delta_distance_m", "mean"),

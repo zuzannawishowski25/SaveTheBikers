@@ -67,8 +67,8 @@ def route_turns(graph, edges):
     )
 
 
-def risk_cost(edge, risk_key, risk_weight, prefer_local):
-    discount = SINGLE_LANE_DISCOUNT if prefer_local and edge["single_lane_oneway"] else 0
+def risk_cost(edge, risk_key, risk_weight, prefer_local, *, residential_discount=SINGLE_LANE_DISCOUNT):
+    discount = residential_discount if prefer_local and edge["single_lane_oneway"] else 0
     return edge["length"] * (1 + risk_weight * edge[risk_key] - discount)
 
 

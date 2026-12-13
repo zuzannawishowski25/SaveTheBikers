@@ -36,4 +36,10 @@ The campus suite uses one endpoint per distinct site in [the campus roster](manh
 python evaluate_route_preferences.py --suite campuses --turn-penalties 0 --compare-residential --csv cache/campus-residential-results.csv
 ```
 
+To compare specific single-lane one-way discounts, pass percentages to the evaluator. It includes the 0% baseline.
+
+```sh
+python evaluate_route_preferences.py --suite campuses --turn-penalties 0 --residential-discounts 3 5 10 --csv cache/campus-residential-sweep.csv
+```
+
 The original landmark suite is still the default. Its former Hunter Brookdale endpoint has been replaced with the current Hunter-Bellevue School of Nursing location.
