@@ -138,7 +138,7 @@
     </div>
 
     <div class="toggles">
-      <label><input type="checkbox" id="quietStreets"> Prefer residential streets</label>
+      <label><input type="checkbox" id="quietStreets"> Prefer single-lane one-way residential streets</label>
       <p class="hint">Applies to the risk-aware route.</p>
     </div>
     <button class="primary" id="goBtn">Find routes</button>
@@ -335,7 +335,7 @@ function renderCards() {
         <div class="stat"><b>${r.pct_high_risk}%</b><span>on high-risk streets</span></div>
       </div>
       <div class="note">${dup ? `Same path as ${ROUTES[dup].title}.` : meta.blurb}
-        ${data.quiet_streets ? `· ${r.pct_local_road}% residential` : ""}
+        ${data.quiet_streets ? `· ${r.pct_single_lane_oneway}% single-lane one-way residential` : ""}
         · ~${r.crashes_per_year} ${data.night_score ? "night-time " : ""}cyclist crashes/yr nearby</div>`;
     div.onclick = () => { selected = name; renderCards(); draw(false); };
     $("cards").appendChild(div);

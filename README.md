@@ -18,7 +18,7 @@ Open http://127.0.0.1:5000. Type an address and press Enter (or click the map tw
 | Bike-lane preferred | `length × 1.5` if the street has no bike lane |
 | Risk-aware | `length × (1 + λ · risk)`; λ is the slider |
 
-The optional **Prefer residential streets** setting subtracts 3% of the segment length from its cost on OpenStreetMap residential and living streets, or 5% if the segment is also mapped as one-way with one traffic lane. The displayed distance and risk use the actual route. Street tags are a proxy for local streets and do not measure traffic volume.
+The optional **Prefer single-lane one-way residential streets** setting subtracts 3% of the segment length from its cost on OpenStreetMap residential and living streets with both one-way and one-traffic-lane tags. The displayed distance and risk use the actual route. Street tags are a proxy for local streets and do not measure traffic volume.
 
 The [turn penalty proposal](docs/turn-penalty-evaluation.md) evaluates adding a fixed 60 m per turn to the risk-aware route cost.
 

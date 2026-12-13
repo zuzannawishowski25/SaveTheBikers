@@ -1,6 +1,7 @@
-"""Evaluate turn penalties on a fixed set of Manhattan trips by day and at night."""
+"""Evaluate routing preferences on a fixed set of Manhattan trips by day and at night."""
 
 import argparse
+from itertools import product
 from pathlib import Path
 
 import pandas as pd
@@ -73,8 +74,9 @@ def route_metrics(path, risk_key):
     }
 
 
-def evaluate(penalties):
+def evaluate(penalties, compare_residential=False):
     rows = []
+    residential_options = (False, True) if compare_residential else (False,)
     snapped = {name: snap(*coords) for name, coords in PLACES.items()}
     for group, trips in TRIPS.items():
         for start, end in trips:
@@ -87,17 +89,20 @@ def evaluate(penalties):
                 "start_snap_m": start_snap, "end_snap_m": end_snap,
             }
             for mode, (risk_key, risk_weight) in MODES.items():
-                def cost(edge):
+                def baseline_cost(edge):
                     return risk_cost(edge, risk_key, risk_weight, prefer_local=False)
 
-                baseline_path = shortest_edges(G, origin, destination, cost)
+                baseline_path = shortest_edges(G, origin, destination, baseline_cost)
                 baseline = route_metrics(baseline_path, risk_key)
-                for penalty in penalties:
-                    path = shortest_edges(G, origin, destination, cost, penalty) if penalty else baseline_path
+                for penalty, residential in product(penalties, residential_options):
+                    def cost(edge):
+                        return risk_cost(edge, risk_key, risk_weight, prefer_local=residential)
+
+                    path = shortest_edges(G, origin, destination, cost, penalty) if penalty or residential else baseline_path
                     values = route_metrics(path, risk_key)
                     rows.append({
                         **origin_data, "mode": mode, "turn_penalty_m": penalty,
-                        "changed_path": path != baseline_path,
+                        "residential_preference": residential, "changed_path": path != baseline_path,
                         **values, **{f"delta_{key}": value - baseline[key] for key, value in values.items()},
                     })
     return pd.DataFrame(rows)
@@ -110,18 +115,23 @@ def main():
         "--turn-penalties", metavar="METERS", nargs="+", type=int, default=TURN_PENALTIES,
         help="turn penalties in meters of routing cost (the 0 m baseline is always included)",
     )
+    parser.add_argument(
+        "--compare-residential", action="store_true",
+        help="run each setting with the single-lane one-way discount off and on",
+    )
     args = parser.parse_args()
     if any(value < 0 for value in args.turn_penalties):
         parser.error("turn penalties must be nonnegative")
-    frame = evaluate(sorted({0, *args.turn_penalties}))
+    frame = evaluate(sorted({0, *args.turn_penalties}), args.compare_residential)
     frame.to_csv(args.csv, index=False, float_format="%.5f")
-    summary = frame.groupby(["group", "mode", "turn_penalty_m"]).agg(
+    summary = frame.groupby(["group", "mode", "turn_penalty_m", "residential_preference"]).agg(
         changed=("changed_path", "sum"),
         turns=("delta_turns", "mean"),
         distance_m=("delta_distance_m", "mean"),
         worst_detour_m=("delta_distance_m", "max"),
         mean_risk=("delta_mean_risk", "mean"),
         risk_score_km=("delta_risk_score_km", "mean"),
+        single_lane_oneway_m=("delta_single_lane_oneway_m", "mean"),
     )
     print(summary.round(4).to_string())
 

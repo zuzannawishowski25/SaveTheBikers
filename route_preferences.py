@@ -7,8 +7,7 @@ from math import atan2, cos, degrees, radians
 import networkx as nx
 
 TURN_ANGLE = 45
-LOCAL_DISCOUNT = 0.03
-SINGLE_LANE_DISCOUNT = 0.05
+SINGLE_LANE_DISCOUNT = 0.03
 LOCAL_ROADS = {"residential", "living_street"}
 
 
@@ -69,9 +68,7 @@ def route_turns(graph, edges):
 
 
 def risk_cost(edge, risk_key, risk_weight, prefer_local):
-    discount = 0
-    if prefer_local and edge["local_road"]:
-        discount = SINGLE_LANE_DISCOUNT if edge["single_lane_oneway"] else LOCAL_DISCOUNT
+    discount = SINGLE_LANE_DISCOUNT if prefer_local and edge["single_lane_oneway"] else 0
     return edge["length"] * (1 + risk_weight * edge[risk_key] - discount)
 
 

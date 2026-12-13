@@ -103,7 +103,8 @@ app = Flask(__name__)
 # ---------------------------------------------------------------- routing
 def describe(edges, rk="risk", ck="crash_rate"):
     """Geometry and summary statistics for the exact directed edges chosen."""
-    segments, total, on_lane, local, risk_m, high_m, crash_exp = [], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    segments = []
+    total = on_lane = local = single_lane_oneway = risk_m = high_m = crash_exp = 0.0
     for u, v, key in edges:
         d = G.edges[u, v, key]
         coords = [[round(lat, 6), round(lon, 6)] for lat, lon in edge_coordinates(G, u, v, d)]
@@ -111,6 +112,7 @@ def describe(edges, rk="risk", ck="crash_rate"):
         total += L
         on_lane += L if d["bike_lane"] else 0
         local += L if d["local_road"] else 0
+        single_lane_oneway += L if d["single_lane_oneway"] else 0
         risk_m += L * d[rk]
         high_m += L if d[rk] >= HIGH_RISK else 0
         crash_exp += d[ck] * L / 1000                    # past crashes / yr along the route
@@ -123,6 +125,7 @@ def describe(edges, rk="risk", ck="crash_rate"):
         "minutes": round(total / 1000 / SPEED_KMH * 60),
         "pct_bike_lane": round(100 * on_lane / total),
         "pct_local_road": round(100 * local / total),
+        "pct_single_lane_oneway": round(100 * single_lane_oneway / total),
         "turns": route_turns(G, edges),
         "avg_risk": round(risk_m / total, 3),
         "pct_high_risk": round(100 * high_m / total),
