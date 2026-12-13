@@ -138,9 +138,8 @@
     </div>
 
     <div class="toggles">
-      <label><input type="checkbox" id="fewerTurns"> Prefer fewer turns</label>
       <label><input type="checkbox" id="quietStreets"> Prefer residential streets</label>
-      <p class="hint">Preferences apply to the risk-aware route.</p>
+      <p class="hint">Applies to the risk-aware route.</p>
     </div>
     <button class="primary" id="goBtn">Find routes</button>
     <div id="busy">Finding routes…</div>
@@ -279,9 +278,7 @@ $("goBtn").onclick = () => {
   route();
 };
 
-for (const id of ["fewerTurns", "quietStreets"]) {
-  $(id).onchange = () => { if (points.start && points.end) route(); };
-}
+$("quietStreets").onchange = () => { if (points.start && points.end) route(); };
 
 function showErr(msg) { $("err").textContent = msg; $("err").style.display = msg ? "block" : "none"; }
 
@@ -292,7 +289,6 @@ async function route() {
   const p = new URLSearchParams({ olat: points.start.lat, olon: points.start.lon,
                                   dlat: points.end.lat, dlon: points.end.lon, lambda: lam.value,
                                   time: $("when").value || "12:00",
-                                  fewer_turns: $("fewerTurns").checked ? "1" : "0",
                                   quiet_streets: $("quietStreets").checked ? "1" : "0" });
   try {
     const r = await fetch("/api/route?" + p), j = await r.json();

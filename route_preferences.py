@@ -6,7 +6,6 @@ from math import atan2, cos, degrees, radians
 
 import networkx as nx
 
-TURN_PENALTY_M = 60
 TURN_ANGLE = 45
 LOCAL_DISCOUNT = 0.03
 SINGLE_LANE_DISCOUNT = 0.05

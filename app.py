@@ -30,8 +30,7 @@ import pandas as pd
 from flask import Flask, jsonify, render_template, request
 
 from route_preferences import (
-    TURN_PENALTY_M, edge_coordinates, prepare_preferences, risk_cost, route_turns,
-    shortest_edges,
+    edge_coordinates, prepare_preferences, risk_cost, route_turns, shortest_edges,
 )
 
 GRAPH_FILE = "manhattan_bike.graphml"
@@ -170,7 +169,6 @@ def api_route():
     except (KeyError, ValueError):
         return jsonify(error="Need numeric olat, olon, dlat, dlon."), 400
 
-    fewer_turns = request.args.get("fewer_turns") == "1"
     prefer_local = request.args.get("quiet_streets") == "1"
     night = hour >= NIGHT_FROM or hour < NIGHT_TO
     rk, ck = ("risk_night", "night_crash_rate") if night else ("risk", "crash_rate")
@@ -186,17 +184,14 @@ def api_route():
         return jsonify(error="Start and destination are the same intersection."), 400
 
     plans = {
-        "shortest": (lambda d: d["length"], 0),
-        "bike_lane": (lambda d: d["bike_cost"], 0),
-        "safest": (
-            lambda d: risk_cost(d, rk, lam_used, prefer_local),
-            TURN_PENALTY_M if fewer_turns else 0,
-        ),
+        "shortest": lambda d: d["length"],
+        "bike_lane": lambda d: d["bike_cost"],
+        "safest": lambda d: risk_cost(d, rk, lam_used, prefer_local),
     }
     out = {}
     try:
-        for name, (cost, turn_penalty) in plans.items():
-            edges = shortest_edges(G, orig, dest, cost, turn_penalty)
+        for name, cost in plans.items():
+            edges = shortest_edges(G, orig, dest, cost)
             out[name] = describe(edges, rk, ck)
             out[name]["nodes"] = len(edges) + 1
     except nx.NetworkXNoPath:
@@ -208,8 +203,7 @@ def api_route():
     return jsonify(routes=out, snapped={"start": [G.nodes[orig]["y"], G.nodes[orig]["x"]],
                                         "end": [G.nodes[dest]["y"], G.nodes[dest]["x"]]},
                    lam=lam, lam_used=lam_used, night=night, night_score=night and HAS_NIGHT,
-                   night_boost=NIGHT_LAMBDA_BOOST, fewer_turns=fewer_turns,
-                   quiet_streets=prefer_local)
+                   night_boost=NIGHT_LAMBDA_BOOST, quiet_streets=prefer_local)
 
 
 @app.get("/api/geocode")

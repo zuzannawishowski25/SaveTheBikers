@@ -1,14 +1,14 @@
-# Turn penalty evaluation
+# Proposal to add a turn penalty to the risk-aware route
 
-Use **60 m per turn** when the rider enables **Prefer fewer turns**. The penalty applies to the risk-aware route and is zero with the option off.
+Add a fixed **60 m per turn** to the risk-aware route cost. The proposal keeps the shortest-distance and bike-lane routes as comparison baselines. The turn penalty is currently available in the offline evaluator.
 
 ## How it enters the route cost
 
-With the residential preference off, the route cost is:
+With the residential preference off, the proposed cost adds 60 m for each counted turn.
 
 ```text
 sum over edges [length_m × (1 + risk_weight × edge_risk)]
-+ turn_penalty_m × number_of_turns
++ 60 × number_of_turns
 ```
 
 A turn is an absolute heading change of at least 45° between the incoming and outgoing directed edges at a junction. The search tracks the incoming edge so that it can calculate the cost of taking the next edge. The penalty is measured in meters of routing cost. Reported distance uses the actual edge lengths. When the residential preference is on, the route cost also subtracts its per-edge discount from the first term.
@@ -32,7 +32,7 @@ Negative distance changes mean shorter routes. Total modeled risk is the sum of 
 
 Moving from 50 to 60 m saved another **0.56 turns and 14.0 m per daytime trip**, and **0.50 turns and 4.1 m per nighttime trip**. The increase in pooled modeled risk versus 50 m was **1.15% by day** and **0.55% at night**. Moving from 60 to 70 m saved just two additional daytime turns and one nighttime turn across the 16 trips. The average distance barely changed, and the risk proxy rose again in both modes.
 
-The biggest tradeoff was **World Trade Center to Baruch College by day**. Moving from 50 to 60 m cut five turns and about 301 m on that route, while its average risk score rose by 0.10 on the 0–1 scale. That one trip accounted for about 82% of the daytime increase in total modeled risk between those settings. This makes it a useful route to inspect before changing the setting again.
+The biggest tradeoff was **World Trade Center to Baruch College by day**. Moving from 50 to 60 m cut five turns and about 301 m on that route, while its average risk score rose by 0.10 on the 0–1 scale. That one trip accounted for about 82% of the daytime increase in total modeled risk between those settings. This makes it a useful route to inspect before adopting the penalty.
 
 ## Reproduce
 
