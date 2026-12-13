@@ -137,6 +137,11 @@
       <div class="ends"><span>Ignore risk</span><span>Avoid risky streets at any cost</span></div>
     </div>
 
+    <div class="toggles">
+      <label><input type="checkbox" id="fewerTurns"> Prefer fewer turns</label>
+      <label><input type="checkbox" id="quietStreets"> Prefer residential streets</label>
+      <p class="hint">Preferences apply to the risk-aware route.</p>
+    </div>
     <button class="primary" id="goBtn">Find routes</button>
     <div id="busy">Finding routes…</div>
     <div id="err"></div>
@@ -159,7 +164,7 @@
 const ROUTES = {
   shortest:  { title: "Shortest",            blurb: "Least distance" },
   bike_lane: { title: "Bike-lane preferred", blurb: "Streets without a lane count 1.5x" },
-  safest:    { title: "Safest",              blurb: "Avoids streets with high risk scores" },
+  safest:    { title: "Risk-aware",          blurb: "Uses street risk scores and your preferences" },
 };
 for (const [name, r] of Object.entries(ROUTES))          // colors come from CSS, so they follow day/night
   Object.defineProperty(r, "color", { get: () => getVar("--" + name) });
@@ -257,13 +262,14 @@ $("swapBtn").onclick = () => {
 };
 $("clearBtn").onclick = () => {
   ["start", "end"].forEach(w => { if (markers[w]) map.removeLayer(markers[w]); markers[w] = null; points[w] = null; $(w + "In").value = ""; });
+  routeRequest++; $("busy").style.display = "none";
   routeLayer.clearLayers(); data = null; $("cards").innerHTML = ""; $("turnsBox").hidden = true; showErr("");
 };
 
 // ------------------------------------------------------------ routing
 const lam = $("lam");
 const lamLabel = () => $("lamVal").textContent =
-  +lam.value === 0 ? "Off: the safest route is just the shortest."
+  +lam.value === 0 ? "Risk score is off. Route preferences still apply."
   : `The riskiest street counts as ${(1 + +lam.value * (isNight() ? NIGHT_BOOST : 1)).toFixed(1)}x its real length${isNight() ? " (night)" : ""}.`;
 lam.oninput = lamLabel; lamLabel();
 function isNight() { const h = Math.floor(rideMinutes() / 60); return h >= NIGHT_FROM || h < NIGHT_TO; }
@@ -273,19 +279,31 @@ $("goBtn").onclick = () => {
   route();
 };
 
+for (const id of ["fewerTurns", "quietStreets"]) {
+  $(id).onchange = () => { if (points.start && points.end) route(); };
+}
+
 function showErr(msg) { $("err").textContent = msg; $("err").style.display = msg ? "block" : "none"; }
 
+let routeRequest = 0;
 async function route() {
+  const requestId = ++routeRequest;
   showErr(""); $("busy").style.display = "block";
   const p = new URLSearchParams({ olat: points.start.lat, olon: points.start.lon,
                                   dlat: points.end.lat, dlon: points.end.lon, lambda: lam.value,
-                                  time: $("when").value || "12:00" });
+                                  time: $("when").value || "12:00",
+                                  fewer_turns: $("fewerTurns").checked ? "1" : "0",
+                                  quiet_streets: $("quietStreets").checked ? "1" : "0" });
   try {
     const r = await fetch("/api/route?" + p), j = await r.json();
+    if (requestId !== routeRequest) return;
     if (!r.ok) { showErr(j.error || "Routing failed."); routeLayer.clearLayers(); $("cards").innerHTML = ""; return; }
     data = j; renderCards(); draw(true); renderNote();
-  } catch { showErr("Couldn't reach the routing server. Is app.py running?"); }
-  finally { $("busy").style.display = "none"; }
+  } catch {
+    if (requestId === routeRequest) showErr("Couldn't reach the routing server. Is app.py running?");
+  } finally {
+    if (requestId === routeRequest) $("busy").style.display = "none";
+  }
 }
 
 function renderNote() {
@@ -294,9 +312,9 @@ function renderNote() {
   n.hidden = false;
   n.innerHTML = data.night
     ? (data.night_score
-        ? `<b>Night ride:</b> Safest uses the night risk score (built from 7 PM–6 AM crashes), and safety counts ${data.night_boost}x more after dark.`
+        ? `<b>Night ride:</b> The risk-aware route uses the night risk score (built from 7 PM–6 AM crashes), and safety counts ${data.night_boost}x more after dark.`
         : `<b>Night ride:</b> safety counts ${data.night_boost}x more after dark. (No night score yet: rerun risk_model.ipynb.)`)
-    : `<b>Day ride:</b> Safest uses the all-hours risk score.`;
+    : `<b>Day ride:</b> The risk-aware route uses the all-hours risk score.`;
 }
 
 function sameAs(name) {    // detect routes that are identical to an earlier one in ORDER
@@ -314,13 +332,14 @@ function renderCards() {
     div.className = "card" + (name === selected ? " sel" : ""); div.style.setProperty("--c", meta.color);
     div.innerHTML = `
       <h3><span>${meta.title}${r.avg_risk === safestRisk && !dup && name !== "shortest" ? '<span class="badge">lowest risk</span>' : ""}</span></h3>
-      <div class="meta">${r.km} km · ${r.minutes} min${r.extra_pct > 0 ? ` · +${r.extra_pct}%` : ""}${arrival(r.minutes)}</div>
+      <div class="meta">${r.km} km · ${r.minutes} min · ${r.turns} ${r.turns === 1 ? "turn" : "turns"}${r.extra_pct > 0 ? ` · +${r.extra_pct}%` : ""}${arrival(r.minutes)}</div>
       <div class="stats">
         <div class="stat"><b>${r.pct_bike_lane}%</b><span>on bike lanes</span></div>
         <div class="stat"><b>${r.avg_risk.toFixed(2)}</b><span>avg risk (0–1)</span></div>
         <div class="stat"><b>${r.pct_high_risk}%</b><span>on high-risk streets</span></div>
       </div>
       <div class="note">${dup ? `Same path as ${ROUTES[dup].title}.` : meta.blurb}
+        ${data.quiet_streets ? `· ${r.pct_local_road}% residential` : ""}
         · ~${r.crashes_per_year} ${data.night_score ? "night-time " : ""}cyclist crashes/yr nearby</div>`;
     div.onclick = () => { selected = name; renderCards(); draw(false); };
     $("cards").appendChild(div);
