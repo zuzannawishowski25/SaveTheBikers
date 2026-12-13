@@ -73,7 +73,7 @@ def route_metrics(path, risk_key):
     }
 
 
-def evaluate():
+def evaluate(penalties):
     rows = []
     snapped = {name: snap(*coords) for name, coords in PLACES.items()}
     for group, trips in TRIPS.items():
@@ -92,7 +92,7 @@ def evaluate():
 
                 baseline_path = shortest_edges(G, origin, destination, cost)
                 baseline = route_metrics(baseline_path, risk_key)
-                for penalty in TURN_PENALTIES:
+                for penalty in penalties:
                     path = shortest_edges(G, origin, destination, cost, penalty) if penalty else baseline_path
                     values = route_metrics(path, risk_key)
                     rows.append({
@@ -102,11 +102,18 @@ def evaluate():
                     })
     return pd.DataFrame(rows)
 
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, required=True, help="write per-trip metrics")
+    parser.add_argument(
+        "--turn-penalties", metavar="METERS", nargs="+", type=int, default=TURN_PENALTIES,
+        help="turn penalties in meters of routing cost (the 0 m baseline is always included)",
+    )
     args = parser.parse_args()
-    frame = evaluate()
+    if any(value < 0 for value in args.turn_penalties):
+        parser.error("turn penalties must be nonnegative")
+    frame = evaluate(sorted({0, *args.turn_penalties}))
     frame.to_csv(args.csv, index=False, float_format="%.5f")
     summary = frame.groupby(["group", "mode", "turn_penalty_m"]).agg(
         changed=("changed_path", "sum"),
