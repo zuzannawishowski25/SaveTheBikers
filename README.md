@@ -16,9 +16,9 @@ Open http://127.0.0.1:5000. Type an address and press Enter (or click the map tw
 |---|---|
 | Shortest | `length` |
 | Bike-lane preferred | `length × 1.5` if the street has no bike lane |
-| Risk-aware | `sum(length × (1 + λ · risk − eligible discount)) + 60 m × turns`, subject to a 15% distance cap |
+| Risk-aware | `sum(length × (1 + λ · risk − eligible discount + avenue penalty)) + 60 m × turns`, subject to a 15% distance cap |
 
-The risk-aware route always uses a 5% cost discount on OpenStreetMap residential and living streets with both one-way and one-traffic-lane tags. The maximum actual riding distance is 115% of the shortest bikeable route. The λ slider controls only the weight of the risk score. Route cards report actual riding distance and a turn count. Street tags are a proxy for local streets and do not measure traffic volume.
+The app uses the former slider maximum as a fixed risk weight, λ = 10 by day and 15 at night. The maximum actual riding distance is 115% of the shortest bikeable route, and the router can choose a route below that limit. The risk-aware route applies a 5% cost discount on residential and living streets with both one-way and one-traffic-lane tags. It adds 2 m of cost per meter on named avenues without a mapped bike lane. Route cards show actual distance, turns, and distance on the penalized avenues.
 
 The [turn penalty evaluation](docs/turn-penalty-evaluation.md) documents the initial sweep behind the 60 m setting.
 
@@ -60,4 +60,10 @@ Once the campus experiments have fixed a configuration, run it on the holdout. T
 
 ```sh
 python evaluate_capped_routes.py --suite landmarks --csv cache/landmark-holdout-results.csv
+```
+
+To evaluate the live branch settings with the fixed risk weight and avenue penalty:
+
+```sh
+python evaluate_capped_routes.py --suite landmarks --day-risk-weight 10 --avenue-penalty 2 --csv cache/landmark-live-settings.csv
 ```

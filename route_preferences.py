@@ -3,12 +3,32 @@
 from heapq import heappop, heappush
 from itertools import count, pairwise
 from math import atan2, cos, degrees, radians
+import re
 
 import networkx as nx
 
 TURN_ANGLE = 45
 SINGLE_LANE_DISCOUNT = 0.03
 LOCAL_ROADS = {"residential", "living_street"}
+AVENUE_NAME = re.compile(r"\bavenue\b", re.IGNORECASE)
+MOTOR_ROADS = {
+    "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified",
+    "residential", "living_street", "service", "road",
+}
+MOTOR_ROADS |= {f"{road}_link" for road in MOTOR_ROADS}
+
+
+def avenue_without_lane(edge):
+    """Match named avenue road segments using the app's mapped bike-lane flag."""
+    names = edge.get("name")
+    highways = edge.get("highway")
+    names = names if isinstance(names, list) else [names]
+    highways = highways if isinstance(highways, list) else [highways]
+    return (
+        not edge["bike_lane"]
+        and any(tag in MOTOR_ROADS for tag in highways)
+        and any(AVENUE_NAME.search(name) for name in names if isinstance(name, str))
+    )
 
 
 def edge_coordinates(graph, u, v, edge):
@@ -40,6 +60,7 @@ def prepare_preferences(graph):
         headings = [bearing(a, b) for a, b in pairwise(points) if a != b]
         edge["departure"] = headings[0] if headings else None
         edge["arrival"] = headings[-1] if headings else None
+        edge["unlaned_avenue"] = avenue_without_lane(edge)
 
         highway = edge.get("highway")
         road_types = set(highway) if isinstance(highway, list) else {highway}
@@ -67,9 +88,13 @@ def route_turns(graph, edges):
     )
 
 
-def risk_cost(edge, risk_key, risk_weight, prefer_local, *, residential_discount=SINGLE_LANE_DISCOUNT):
+def risk_cost(
+    edge, risk_key, risk_weight, prefer_local, *,
+    residential_discount=SINGLE_LANE_DISCOUNT, avenue_penalty=0,
+):
     discount = residential_discount if prefer_local and edge["single_lane_oneway"] else 0
-    return edge["length"] * (1 + risk_weight * edge[risk_key] - discount)
+    avenue_cost = avenue_penalty if avenue_penalty and edge["unlaned_avenue"] else 0
+    return edge["length"] * (1 + risk_weight * edge[risk_key] - discount) + edge["length"] * avenue_cost
 
 
 def shortest_edges(graph, origin, destination, cost, turn_penalty=0):

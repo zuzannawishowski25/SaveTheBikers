@@ -6,7 +6,7 @@ routes computed on the same graph as bike_routing.ipynb:
 
   - Shortest:            Dijkstra on segment length
   - Bike-lane preferred: streets without a bike lane cost 1.5x their length
-  - Risk-aware:         weighted risk, a turn cost, and a residential preference under a distance cap
+  - Risk-aware:         fixed weighted risk, turn and avenue costs, and a residential preference under a distance cap
 
 For rides between 7 PM and 6 AM the Safest route uses the night risk score (risk_night, built from
 night-time crashes only) and lambda is multiplied by NIGHT_LAMBDA_BOOST.
@@ -30,8 +30,8 @@ import pandas as pd
 from flask import Flask, jsonify, render_template, request
 
 from capped_routing import (
-    PROPOSED_MAX_DETOUR, PROPOSED_RESIDENTIAL_DISCOUNT, PROPOSED_TURN_PENALTY_M,
-    minimum_cost_edges,
+    PROPOSED_AVENUE_PENALTY, PROPOSED_MAX_DETOUR, PROPOSED_RESIDENTIAL_DISCOUNT,
+    PROPOSED_TURN_PENALTY_M, minimum_cost_edges,
 )
 from route_preferences import (
     edge_coordinates, prepare_preferences, risk_cost, route_turns, shortest_edges,
@@ -41,8 +41,8 @@ GRAPH_FILE = "manhattan_bike.graphml"
 RISK_FILE = "cache/edge_risk.csv"
 
 OFF_LANE_PENALTY = 1.5      # same as bike_routing.ipynb
-DEFAULT_LAMBDA = 2.0        # how much risk matters for the "safest" route
-MAX_LAMBDA = 10.0
+DEFAULT_LAMBDA = 2.0        # original benchmark weight
+MAX_LAMBDA = 10.0            # former slider maximum, now the live daytime weight
 HIGH_RISK = 0.7             # a segment with risk above this counts as "high risk" in the stats
 MAX_SNAP_M = 300            # reject points farther than this from the street network
 SPEED_KMH = 15              # riding speed used for time estimates
@@ -108,7 +108,7 @@ app = Flask(__name__)
 def describe(edges, rk="risk", ck="crash_rate"):
     """Geometry and summary statistics for the exact directed edges chosen."""
     segments = []
-    total = on_lane = local = single_lane_oneway = risk_m = high_m = crash_exp = 0.0
+    total = on_lane = local = single_lane_oneway = unlaned_avenue = risk_m = high_m = crash_exp = 0.0
     for u, v, key in edges:
         d = G.edges[u, v, key]
         coords = [[round(lat, 6), round(lon, 6)] for lat, lon in edge_coordinates(G, u, v, d)]
@@ -117,6 +117,7 @@ def describe(edges, rk="risk", ck="crash_rate"):
         on_lane += L if d["bike_lane"] else 0
         local += L if d["local_road"] else 0
         single_lane_oneway += L if d["single_lane_oneway"] else 0
+        unlaned_avenue += L if d["unlaned_avenue"] else 0
         risk_m += L * d[rk]
         high_m += L if d[rk] >= HIGH_RISK else 0
         crash_exp += d[ck] * L / 1000                    # past crashes / yr along the route
@@ -131,6 +132,7 @@ def describe(edges, rk="risk", ck="crash_rate"):
         "pct_bike_lane": round(100 * on_lane / total),
         "pct_local_road": round(100 * local / total),
         "pct_single_lane_oneway": round(100 * single_lane_oneway / total),
+        "unlaned_avenue_m": unlaned_avenue,
         "turns": route_turns(G, edges),
         "avg_risk": round(risk_m / total, 3),
         "pct_high_risk": round(100 * high_m / total),
@@ -165,9 +167,7 @@ def snap(lat, lon):
 @app.get("/")
 def index():
     return render_template(
-        "index.html", default_lambda=DEFAULT_LAMBDA, max_lambda=MAX_LAMBDA,
-        turn_penalty=PROPOSED_TURN_PENALTY_M,
-        residential_discount_pct=round(PROPOSED_RESIDENTIAL_DISCOUNT * 100),
+        "index.html",
         detour_cap_pct=round(PROPOSED_MAX_DETOUR * 100),
     )
 
@@ -177,14 +177,13 @@ def api_route():
     try:
         olat, olon = float(request.args["olat"]), float(request.args["olon"])
         dlat, dlon = float(request.args["dlat"]), float(request.args["dlon"])
-        lam = min(max(float(request.args.get("lambda", DEFAULT_LAMBDA)), 0.0), MAX_LAMBDA)
         hour = int(request.args.get("time", "12:00").split(":")[0]) % 24
     except (KeyError, ValueError):
         return jsonify(error="Need numeric olat, olon, dlat, dlon."), 400
 
     night = hour >= NIGHT_FROM or hour < NIGHT_TO
     rk, ck = ("risk_night", "night_crash_rate") if night else ("risk", "crash_rate")
-    lam_used = lam * NIGHT_LAMBDA_BOOST if night else lam
+    lam_used = MAX_LAMBDA * NIGHT_LAMBDA_BOOST if night else MAX_LAMBDA
 
     orig, od = snap(olat, olon)
     dest, dd = snap(dlat, dlon)
@@ -196,7 +195,10 @@ def api_route():
         return jsonify(error="Start and destination are the same intersection."), 400
 
     def cost(edge):
-        return risk_cost(edge, rk, lam_used, True, residential_discount=PROPOSED_RESIDENTIAL_DISCOUNT)
+        return risk_cost(
+            edge, rk, lam_used, True, residential_discount=PROPOSED_RESIDENTIAL_DISCOUNT,
+            avenue_penalty=PROPOSED_AVENUE_PENALTY,
+        )
 
     try:
         shortest = shortest_edges(G, orig, dest, lambda edge: edge["length"])
@@ -223,7 +225,7 @@ def api_route():
         out[name] = stats
     return jsonify(routes=out, snapped={"start": [G.nodes[orig]["y"], G.nodes[orig]["x"]],
                                         "end": [G.nodes[dest]["y"], G.nodes[dest]["x"]]},
-                   lam=lam, lam_used=lam_used, night=night, night_score=night and HAS_NIGHT,
+                   lam=MAX_LAMBDA, lam_used=lam_used, night=night, night_score=night and HAS_NIGHT,
                    night_boost=NIGHT_LAMBDA_BOOST)
 
 

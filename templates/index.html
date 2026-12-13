@@ -64,9 +64,6 @@
   .tools { display: flex; gap: 6px; margin-top: 8px; }
   .tools button { font-size: 13px; padding: 6px 9px; }
   .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
-  .slider { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
-  .slider input { width: 100%; accent-color: var(--accent); }
-  .slider .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   .cards { margin-top: 16px; display: grid; gap: 8px; }
   .card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
   .card.sel { box-shadow: 0 0 0 2px var(--c); }
@@ -130,13 +127,7 @@
       <span class="modeTag" id="modeTag"></span>
     </div>
 
-    <div class="slider">
-      <label class="f" for="lam" style="margin-top:0">How much should safety count?</label>
-      <div class="hint" id="lamVal" style="margin:0 0 6px"></div>
-      <input id="lam" type="range" min="0" max="{{ max_lambda }}" step="0.5" value="{{ default_lambda }}">
-      <div class="ends"><span>Ignore risk</span><span>Prioritize lower risk</span></div>
-      <p class="hint">Risk-aware routing adds {{ turn_penalty }} m of cost per turn, discounts single-lane one-way residential streets by {{ residential_discount_pct }}%, and limits extra riding distance to {{ detour_cap_pct }}% above the shortest route.</p>
-    </div>
+    <p class="hint">The risk-aware route favors lower-risk streets and penalizes avenues without mapped bike lanes. It adds at most {{ detour_cap_pct }}% to the shortest riding distance.</p>
 
     <button class="primary" id="goBtn">Find routes</button>
     <div id="busy">Finding routes…</div>
@@ -165,7 +156,7 @@ const ROUTES = {
 for (const [name, r] of Object.entries(ROUTES))          // colors come from CSS, so they follow day/night
   Object.defineProperty(r, "color", { get: () => getVar("--" + name) });
 const ORDER = ["safest", "bike_lane", "shortest"];
-const NIGHT_FROM = 19, NIGHT_TO = 6, NIGHT_BOOST = 1.5;   // night = 7 PM to 6 AM; keep in sync with app.py
+const NIGHT_FROM = 19, NIGHT_TO = 6;   // night = 7 PM to 6 AM; keep in sync with app.py
 
 function getVar(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 const $ = id => document.getElementById(id);
@@ -263,13 +254,6 @@ $("clearBtn").onclick = () => {
 };
 
 // ------------------------------------------------------------ routing
-const lam = $("lam");
-const lamLabel = () => $("lamVal").textContent =
-  +lam.value === 0 ? "Risk score is off. Turn cost and the residential discount still apply."
-  : `The riskiest street counts as ${(1 + +lam.value * (isNight() ? NIGHT_BOOST : 1)).toFixed(1)}x its real length${isNight() ? " (night)" : ""}.`;
-lam.oninput = lamLabel; lamLabel();
-function isNight() { const h = Math.floor(rideMinutes() / 60); return h >= NIGHT_FROM || h < NIGHT_TO; }
-let lamTimer; lam.onchange = () => { clearTimeout(lamTimer); lamTimer = setTimeout(() => points.start && points.end && route(), 150); };
 $("goBtn").onclick = () => {
   if (!points.start || !points.end) return showErr("Set a start and a destination first (search, or click the map).");
   route();
@@ -282,7 +266,7 @@ async function route() {
   const requestId = ++routeRequest;
   showErr(""); $("busy").style.display = "block";
   const p = new URLSearchParams({ olat: points.start.lat, olon: points.start.lon,
-                                  dlat: points.end.lat, dlon: points.end.lon, lambda: lam.value,
+                                  dlat: points.end.lat, dlon: points.end.lon,
                                   time: $("when").value || "12:00" });
   try {
     const r = await fetch("/api/route?" + p), j = await r.json();
@@ -329,6 +313,7 @@ function renderCards() {
         <div class="stat"><b>${r.pct_high_risk}%</b><span>on high-risk streets</span></div>
       </div>
       <div class="note">${dup ? `Same path as ${ROUTES[dup].title}.` : meta.blurb}
+        · ${Math.round(r.unlaned_avenue_m)} m on avenues without mapped bike lanes
         · ~${r.crashes_per_year} ${data.night_score ? "night-time " : ""}cyclist crashes/yr nearby</div>`;
     div.onclick = () => { selected = name; renderCards(); draw(false); };
     $("cards").appendChild(div);
@@ -386,7 +371,6 @@ function applyTime() {
   const changed = document.body.classList.contains("night") !== night;
   document.body.classList.toggle("night", night);
   $("modeTag").textContent = night ? "Night ride" : "Day ride";
-  lamLabel();
   if (changed && riskLayer) riskLayer.setStyle(riskStyle);
   if (changed && points.start && points.end && data) route();   // night uses a different score: recompute
   else if (data) renderCards();                                   // same score: just update arrival times
